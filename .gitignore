@@ -1,0 +1,28 @@
+# Data Excel (tidak di-push ke Git sesuai kebijakan keamanan & ukuran data)
+*.xlsx
+*.xls
+
+# File GeoPackage GADM berukuran besar (~468 MB, melebihi batas 100 MB GitHub)
+*.gpkg
+data/*.gpkg
+
+# Cache & environment Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# File sementara & OS
+.DS_Store
+Thumbs.db
+*.tmp
+.chrome_tmp/
+.edge_tmp/
