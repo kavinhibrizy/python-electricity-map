@@ -1,13 +1,32 @@
 import json
-import os
+import sqlite3
+from pathlib import Path
+
 # pyrefly: ignore [missing-import]
 import folium
 import geopandas as gpd
 import pandas as pd
 
+# ── Lokasi Project (selalu mengacu ke root project, bukan folder kerja) ──
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = PROJECT_ROOT / "data"
+OUTPUT_DIR = PROJECT_ROOT / "output"
+
+DEFAULT_EXCEL_NAME = "Gabungan_Seluruh_SubSistem_Koordinat.xlsx"
+DEFAULT_GPKG_NAME = "gadm41_IDN.gpkg"
+DEFAULT_OUTPUT_NAME = "GI_Map_Interactive.html"
+
 # ── Konfigurasi Tampilan Peta (Cakupan Seluruh Pulau Jawa / Jateng) ───
 MAP_CENTER = [-7.2, 109.5]  # Koordinat pusat di antara Jawa Barat & Jawa Tengah
 ZOOM_START = 7  # Zoom level 7 agar tampilan luas menjangkau seluruh Pulau Jawa
+
+# Provinsi yang ditampilkan pada peta
+PROVINCES = ["Jawa Barat", "Jakarta Raya", "Banten", "Jawa Tengah"]
+
+# Nama kolom yang diterima pada file Excel koordinat GI/GITET
+NAME_COLUMNS = ("GI", "Nama", "Nama GI", "Nama Gardu Induk", "Gardu Induk", "Substation")
+LAT_COLUMNS = ("Latitude", "Lat", "Lintang", "Y")
+LON_COLUMNS = ("Longitude", "Lon", "Lng", "Long", "Bujur", "X")
 
 
 def create_interactive_map(
@@ -62,6 +81,9 @@ def create_interactive_map(
         font-size: 5.5pt !important;
         font-family: 'Segoe UI', Arial, sans-serif !important;
         font-weight: bold !important;
+        line-height: 1.1 !important;
+        white-space: nowrap !important;
+        text-shadow: 1px 1px 2px #FFFFFF, -1px -1px 2px #FFFFFF !important;
         pointer-events: none !important; /* Tembus klik agar tidak menutupi node GI di bawahnya */
     }
     
@@ -137,63 +159,11 @@ def create_interactive_map(
                 aliases=["Nama:", "Tipe:"],
                 style="font-size:11px; font-weight:bold;",
             ),
-            on_each_feature=folium.JsCode("""
-                function(feature, layer) {
-                    layer.on('click', function(e) {
-                        if (
-                            window.currentDrawMode === 'block' ||
-                            window.currentDrawMode === 'connect'
-                        ) {
-                            var name = feature.properties.NAME_2;
-                            var index = window.selectedFeatureNames.indexOf(name);
-
-                            if (index > -1) {
-                                window.selectedFeatureNames.splice(index, 1);
-                                window.selectedFeatures = window.selectedFeatures.filter(function(f) {
-                                    return !(
-                                        f &&
-                                        f.properties &&
-                                        f.properties.NAME_2 === name
-                                    );
-                                });
-
-                                layer.setStyle({
-                                    fillColor: "#F5F5F5",
-                                    color: "#BDBDBD",
-                                    fillOpacity: 0.9,
-                                    weight: 1.0
-                                });
-                            } else {
-                                window.selectedFeatureNames.push(name);
-                                var alreadyExists = window.selectedFeatures.some(function(f) {
-                                    return (
-                                        f &&
-                                        f.properties &&
-                                        f.properties.NAME_2 === name
-                                    );
-                                });
-
-                                if (!alreadyExists) {
-                                    window.selectedFeatures.push(feature);
-                                }
-
-                                layer.setStyle({
-                                    fillColor: "#ADADAD",
-                                    color: "#757575",
-                                    fillOpacity: 0.95,
-                                    weight: 1.8
-                                });
-                            }
-
-                            window.updateDownloadPanel();
-                            window.autoSaveState();
-                        } else if (window.currentDrawMode === 'add_node' || window.currentDrawMode === 'add_gitet' || window.currentDrawMode === 'add_connector') {
-                            window.addNewNodeFromMap(e.latlng.lat, e.latlng.lng);
-                        }
-                    });
-                }
-            """),
         ).add_to(m)
+        # Catatan: handler klik poligon dipasang dari script panel (bindMapInteractions).
+        # Parameter `on_each_feature` folium TIDAK dipakai karena template folium
+        # menyisipkan kode tanpa titik koma sehingga muncul error
+        # "TypeError: ... is not a function" saat peta dimuat.
 
         # ── Label Nama Kabupaten/Kota (Hidden by default, FONT 6pt HITAM) ───
         label_kab_group = folium.FeatureGroup(
@@ -750,7 +720,7 @@ def create_interactive_map(
         var labelMarker = null;
         var cleanDisplayName = getCleanName(name);
         if (!isConnector && cleanDisplayName !== "") {{
-            var labelHtml = '<div style="font-size:5.5pt !important; font-family: \'Segoe UI\', Arial, sans-serif !important; font-weight:bold; color:#000000 !important; text-shadow:1px 1px 2px white, -1px -1px 2px white; white-space:nowrap;">' + cleanDisplayName + '</div>';
+            var labelHtml = '<div class="clean-label-text">' + cleanDisplayName + '</div>';
             labelMarker = L.marker([fLat, fLon], {{
                 icon: L.divIcon({{ className: 'clean-label-icon', html: labelHtml, iconSize: [120, 14], iconAnchor: [-6, 7] }})
             }});
@@ -844,7 +814,7 @@ def create_interactive_map(
         if (node.labelMarker) map.removeLayer(node.labelMarker);
         var cleanDisplayName = getCleanName(node.name);
         if (!node.is_connector && cleanDisplayName !== "") {{
-            var labelHtml = '<div style="font-size:5.5pt !important; font-family: \'Segoe UI\', Arial, sans-serif !important; font-weight:bold; color:#000000 !important; text-shadow:1px 1px 2px white, -1px -1px 2px white; white-space:nowrap;">' + cleanDisplayName + '</div>';
+            var labelHtml = '<div class="clean-label-text">' + cleanDisplayName + '</div>';
             node.labelMarker = L.marker([lat, lon], {{
                 icon: L.divIcon({{ className: 'clean-label-icon', html: labelHtml, iconSize: [120, 14], iconAnchor: [-6, 7] }})
             }}).addTo(map);
@@ -1060,6 +1030,74 @@ def create_interactive_map(
         window.autoSaveState();
     }}
 
+    // ── BINDING KLIK PETA & POLIGON KABUPATEN/KOTA ────────────────────
+    // (dipasang dari sini, bukan lewat on_each_feature folium)
+    function bindMapInteractions(map) {{
+        if (!map) return;
+
+        // Klik di area peta: tambah node / connector sesuai mode aktif
+        if (!window._plnMapClickBound) {{
+            window._plnMapClickBound = true;
+            map.on('click', function(e) {{
+                if (
+                    window.currentDrawMode === 'add_node' ||
+                    window.currentDrawMode === 'add_gitet' ||
+                    window.currentDrawMode === 'add_connector'
+                ) {{
+                    window.addNewNodeFromMap(e.latlng.lat, e.latlng.lng);
+                }}
+            }});
+        }}
+
+        // Klik pada poligon kabupaten/kota: blok wilayah atau tambah node
+        map.eachLayer(function(layer) {{
+            if (!layer.feature || !layer.feature.properties) return;
+            if (layer._plnClickBound) return;
+            if (typeof layer.on !== 'function' || typeof layer.setStyle !== 'function') return;
+            layer._plnClickBound = true;
+
+            layer.on('click', function(e) {{
+                L.DomEvent.stopPropagation(e);
+                var mode = window.currentDrawMode;
+
+                if (mode === 'add_node' || mode === 'add_gitet' || mode === 'add_connector') {{
+                    window.addNewNodeFromMap(e.latlng.lat, e.latlng.lng);
+                    return;
+                }}
+                if (mode !== 'block') return;
+
+                var name = layer.feature.properties.NAME_2;
+                var index = window.selectedFeatureNames.indexOf(name);
+                if (index > -1) {{
+                    window.selectedFeatureNames.splice(index, 1);
+                    window.selectedFeatures = window.selectedFeatures.filter(function(f) {{
+                        return !(f && f.properties && f.properties.NAME_2 === name);
+                    }});
+                    layer.setStyle({{
+                        fillColor: '#F5F5F5',
+                        color: '#BDBDBD',
+                        fillOpacity: 0.9,
+                        weight: 1.0
+                    }});
+                }} else {{
+                    window.selectedFeatureNames.push(name);
+                    var exists = window.selectedFeatures.some(function(f) {{
+                        return f && f.properties && f.properties.NAME_2 === name;
+                    }});
+                    if (!exists) window.selectedFeatures.push(layer.feature);
+                    layer.setStyle({{
+                        fillColor: '#ADADAD',
+                        color: '#757575',
+                        fillOpacity: 0.95,
+                        weight: 1.8
+                    }});
+                }}
+                window.updateDownloadPanel();
+                window.autoSaveState();
+            }});
+        }});
+    }}
+
     // ⚡ MAP READY WAITER & INITIALIZER DENGAN AUTO-BYPASS CACHE KOSONG
     function initTopologyDataWhenMapReady() {{
         var map = getLeafletMap();
@@ -1073,6 +1111,10 @@ def create_interactive_map(
                 }});
             }});
         }}
+
+        // Pasang handler klik peta + poligon (aman dipanggil berulang)
+        bindMapInteractions(map);
+        setTimeout(function() {{ bindMapInteractions(map); }}, 1200);
 
         var loadedFromStorage = false;
         var savedStateStr = localStorage.getItem('pln_map_topology_state');
@@ -1589,45 +1631,225 @@ def create_interactive_map(
     return m
 
 
-if __name__ == "__main__":
-    print("[+] Loading data for standalone execution...")
-    EXCEL_PATH = os.path.join("data", "Jabar.xlsx")
-    LOCAL_GPKG = os.path.join("data", "gadm41_IDN.gpkg")
-    OUTPUT_DIR = "output"
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    OUTPUT_HTML = os.path.join(OUTPUT_DIR, "GI_Map_Interactive.html")
+# ══════════════════════════════════════════════════════════════════════
+#  HELPER MEMUAT DATA (dipakai oleh script CLI maupun notebook)
+# ══════════════════════════════════════════════════════════════════════
+def resolve_data_path(filename, explicit=None, search_dirs=None) -> Path:
+    """Cari file data di beberapa lokasi umum dan kembalikan path absolutnya.
 
-    if os.path.exists(EXCEL_PATH):
-        df_gi = pd.read_excel(EXCEL_PATH)
-        df_gi_clean = df_gi.dropna(subset=["Latitude", "Longitude"]).copy()
-        gdf_gi = gpd.GeoDataFrame(
-            df_gi_clean,
-            geometry=gpd.points_from_xy(df_gi_clean.Longitude, df_gi_clean.Latitude),
-        )
+    Urutan pencarian: path eksplisit -> search_dirs -> data/ -> root project
+    -> folder kerja (cwd) -> cwd/data. Ini membuat notebook & script tetap
+    jalan walau dijalankan dari folder yang berbeda.
+    """
+    filename = Path(filename)
+    candidates = []
+    if explicit is not None:
+        candidates.append(Path(explicit))
+    if filename.is_absolute():
+        candidates.append(filename)
     else:
-        gdf_gi = gpd.GeoDataFrame()
-
-    if os.path.exists(LOCAL_GPKG):
-        try:
-            gdf_gadm = gpd.read_file(LOCAL_GPKG, layer="ADM_ADM_2")
-            gdf_kab = gdf_gadm[
-                gdf_gadm["NAME_1"].isin(
-                    ["Jawa Barat", "Jakarta Raya", "Banten", "Jawa Tengah"]
-                )
+        for directory in search_dirs or []:
+            candidates.append(Path(directory) / filename)
+        candidates.extend(
+            [
+                DATA_DIR / filename,
+                PROJECT_ROOT / filename,
+                Path.cwd() / filename,
+                Path.cwd() / "data" / filename,
             ]
-        except Exception:
-            gdf_gadm = gpd.read_file(LOCAL_GPKG)
-            if "NAME_1" in gdf_gadm.columns:
-                gdf_kab = gdf_gadm[
-                    gdf_gadm["NAME_1"].isin(
-                        ["Jawa Barat", "Jakarta Raya", "Banten", "Jawa Tengah"]
-                    )
-                ]
-            else:
-                gdf_kab = gdf_gadm
-    else:
-        gdf_kab = gpd.GeoDataFrame()
+        )
 
-    m = create_interactive_map(gdf_kab, gdf_gi)
-    m.save(OUTPUT_HTML)
-    print(f"[SUCCESS] Peta interaktif berhasil disimpan -> {OUTPUT_HTML}")
+    checked = []
+    for candidate in candidates:
+        key = str(candidate).lower()
+        if key in checked:
+            continue
+        checked.append(key)
+        try:
+            if candidate.is_file() and candidate.stat().st_size > 0:
+                return candidate.resolve()
+        except OSError:
+            continue
+
+    raise FileNotFoundError(
+        f"File '{filename}' tidak ditemukan.\n"
+        f"Folder yang dicek:\n"
+        + "\n".join(f"  - {c}" for c in candidates)
+        + f"\n\nLetakkan file tersebut di folder: {DATA_DIR}"
+    )
+
+
+def _find_column(df: pd.DataFrame, candidates, kind: str):
+    """Ambil nama kolom pertama yang cocok (tidak peduli huruf besar/kecil)."""
+    lookup = {}
+    for column in df.columns:
+        lookup.setdefault(str(column).strip().lower(), column)
+    for candidate in candidates:
+        key = candidate.strip().lower()
+        if key in lookup:
+            return lookup[key]
+    raise ValueError(
+        f"Kolom {kind} tidak ditemukan pada file Excel.\n"
+        f"Kolom yang tersedia : {list(df.columns)}\n"
+        f"Kolom yang diterima : {list(candidates)}\n"
+        f"Contoh header yang benar: GI | Latitude | Longitude"
+    )
+
+
+def load_gi_dataframe(path) -> pd.DataFrame:
+    """Baca file Excel koordinat GI/GITET dan normalisasi nama kolomnya.
+
+    Kolom nama boleh 'GI' atau 'Nama', koordinat boleh 'Latitude'/'Longitude'
+    atau varian lain (lihat NAME_COLUMNS / LAT_COLUMNS / LON_COLUMNS).
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"File Excel tidak ditemukan: {path}")
+
+    df = pd.read_excel(path)
+    if df.empty:
+        raise ValueError(f"File Excel kosong: {path}")
+    total_rows = len(df)
+
+    name_col = _find_column(df, NAME_COLUMNS, "nama GI")
+    lat_col = _find_column(df, LAT_COLUMNS, "latitude")
+    lon_col = _find_column(df, LON_COLUMNS, "longitude")
+
+    df = df.rename(columns={name_col: "GI", lat_col: "Latitude", lon_col: "Longitude"})
+    df["Latitude"] = pd.to_numeric(df["Latitude"], errors="coerce")
+    df["Longitude"] = pd.to_numeric(df["Longitude"], errors="coerce")
+    df = df.dropna(subset=["GI", "Latitude", "Longitude"]).copy()
+    df["GI"] = df["GI"].astype(str).str.strip()
+    df = df[~df["GI"].str.lower().isin({"", "nan", "none", "nat"})]
+
+    valid = (
+        df["Latitude"].between(-90, 90)
+        & df["Longitude"].between(-180, 180)
+        & ~((df["Latitude"] == 0) & (df["Longitude"] == 0))
+    )
+    df = df[valid].drop_duplicates(subset=["GI", "Latitude", "Longitude"])
+    df = df.reset_index(drop=True)
+    if df.empty:
+        raise ValueError(
+            f"Tidak ada baris valid pada '{path.name}'. "
+            "Periksa kolom Latitude/Longitude (harus angka)."
+        )
+
+    print(f"[OK] Data GI dimuat: {len(df)} titik dari '{path.name}'")
+    dropped = total_rows - len(df)
+    if dropped:
+        print(f"     {dropped} baris dilewati (kosong/duplikat/koordinat tidak valid).")
+    return df
+
+
+def load_gi_geodataframe(path) -> gpd.GeoDataFrame:
+    """Baca Excel lalu ubah menjadi GeoDataFrame titik (EPSG:4326)."""
+    df = load_gi_dataframe(path)
+    return gpd.GeoDataFrame(
+        df,
+        geometry=gpd.points_from_xy(df["Longitude"], df["Latitude"]),
+        crs="EPSG:4326",
+    )
+
+
+def is_gpkg_valid(path) -> bool:
+    """Cek apakah file GeoPackage (SQLite) valid dan tidak corrupt."""
+    try:
+        connection = sqlite3.connect(str(path))
+        try:
+            result = connection.execute("PRAGMA integrity_check").fetchone()[0]
+        finally:
+            connection.close()
+        return result == "ok"
+    except Exception:  # noqa: BLE001 - file rusak/bukan sqlite
+        return False
+
+
+def load_regencies(gpkg_path, provinces=None, layer=None) -> gpd.GeoDataFrame:
+    """Baca batas kabupaten/kota (GADM level 2) untuk provinsi terpilih."""
+    provinces = list(provinces or PROVINCES)
+    gpkg_path = Path(gpkg_path)
+
+    if not gpkg_path.is_file():
+        raise FileNotFoundError(
+            f"File '{gpkg_path}' tidak ditemukan.\n"
+            f"Unduh dari: https://geodata.ucdavis.edu/gadm/gadm4.1/gpkg/gadm41_IDN.gpkg\n"
+            f"lalu simpan ke folder: {DATA_DIR}"
+        )
+
+    size_mb = gpkg_path.stat().st_size / 1024 / 1024
+    if not is_gpkg_valid(gpkg_path):
+        raise RuntimeError(
+            f"File '{gpkg_path}' CORRUPT (gagal integrity check).\n"
+            "Hapus file tersebut lalu unduh ulang."
+        )
+    print(f"[OK] File batas wilayah: {gpkg_path.name} ({size_mb:.1f} MB)")
+
+    available = gpd.list_layers(gpkg_path)["name"].tolist()
+    if layer is None:
+        level2 = [n for n in available if str(n).lower().endswith("2")]
+        level2 = level2 or [n for n in available if "2" in str(n)]
+        if not level2:
+            raise RuntimeError(
+                f"Layer level 2 (kabupaten/kota) tidak ditemukan. Layer tersedia: {available}"
+            )
+        layer = level2[0]
+
+    gdf = gpd.read_file(gpkg_path, layer=layer)
+    if "NAME_1" not in gdf.columns:
+        raise ValueError(
+            f"Layer '{layer}' tidak punya kolom NAME_1 (nama provinsi). "
+            f"Kolom tersedia: {list(gdf.columns)}"
+        )
+
+    all_provinces = sorted(gdf["NAME_1"].dropna().unique())
+    gdf = gdf[gdf["NAME_1"].isin(provinces)].copy()
+    if gdf.empty:
+        raise ValueError(
+            f"Tidak ada kabupaten/kota untuk provinsi {provinces} pada layer '{layer}'.\n"
+            f"Provinsi yang tersedia: {all_provinces}"
+        )
+
+    print(f"[OK] Batas wilayah dimuat: {len(gdf)} kabupaten/kota dari layer '{layer}'")
+    print(f"     Provinsi: {', '.join(sorted(gdf['NAME_1'].unique()))}")
+    return gdf
+
+
+def render_map(
+    excel_path=None,
+    gpkg_path=None,
+    output_html=None,
+    provinces=None,
+    center=None,
+    zoom=None,
+    save=True,
+):
+    """Muat data -> bangun peta -> simpan HTML. Kembalikan (map, gdf_gi, output)."""
+    excel_file = resolve_data_path(excel_path or DEFAULT_EXCEL_NAME)
+    gpkg_file = resolve_data_path(gpkg_path or DEFAULT_GPKG_NAME)
+
+    gdf_gi = load_gi_geodataframe(excel_file)
+    gdf_kab = load_regencies(gpkg_file, provinces=provinces)
+
+    map_object = create_interactive_map(
+        gdf_kab,
+        gdf_gi,
+        center=center if center is not None else MAP_CENTER,
+        zoom=zoom if zoom is not None else ZOOM_START,
+    )
+
+    output_path = None
+    if save:
+        output_path = (
+            Path(output_html) if output_html else OUTPUT_DIR / DEFAULT_OUTPUT_NAME
+        )
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        map_object.save(str(output_path))
+        size_mb = output_path.stat().st_size / 1024 / 1024
+        print(f"[OK] Peta interaktif disimpan: {output_path} ({size_mb:.1f} MB)")
+
+    return map_object, gdf_gi, output_path
+
+
+if __name__ == "__main__":
+    render_map()
