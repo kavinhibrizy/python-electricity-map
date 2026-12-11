@@ -1,4 +1,4 @@
-# PLN UP2B West Java — Interactive GI & GITET Location Map
+#Interactive GI & GITET Location Map
 
 This project builds an interactive **Folium & Leaflet** map that visualises the locations of **Gardu Induk (GI) / GITET** (substations and 500 kV transmission substations) together with the administrative boundaries of regencies/cities on the **island of Java** (Banten, DKI Jakarta, West Java, and Central Java). The map ships with an interactive transmission-topology editor and high-resolution **SVG** and **PNG** export optimised for **Microsoft Visio**.
 
