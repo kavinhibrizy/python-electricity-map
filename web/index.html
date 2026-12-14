@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PLN Interactive Map — iOS Edition</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- App Styles -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="basemap-clean">
+  <!-- Fullscreen Map Container -->
+  <div id="map"></div>
+
+  <!-- Dynamic Island-style Top Floating Bar -->
+  <header class="ios-island" id="top-island">
+    <div class="island-brand">
+      <span class="island-dot" id="island-status-dot"></span>
+      <span class="island-title">PLN Map Studio</span>
+    </div>
+    <div class="island-divider"></div>
+    <div class="island-stats" id="island-stats">
+      <span id="stat-nodes">0 Node</span>
+      <span class="dot-sep">•</span>
+      <span id="stat-lines">0 Line</span>
+      <span class="dot-sep">•</span>
+      <span id="stat-mode">Mode: Hubungkan</span>
+    </div>
+    <button class="island-search-btn" onclick="openQuickSearch()" title="Cari Lokasi / GI">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <span>Cari</span>
+    </button>
+  </header>
+
+  <!-- Floating Right iOS Map Controls (Zoom, Fit, Pan Sliders) -->
+  <aside class="ios-right-controls">
+    <div class="ios-glass-pill-col">
+      <button class="ios-icon-btn" onclick="zoomInMap()" title="Perbesar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <div class="pill-sep"></div>
+      <button class="ios-icon-btn" onclick="zoomOutMap()" title="Perkecil">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+      </button>
+      <div class="pill-sep"></div>
+      <button class="ios-icon-btn" onclick="fitAllNodes()" title="Fokus ke Semua Titik">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+      </button>
+      <div class="pill-sep"></div>
+      <button class="ios-icon-btn" id="btn-toggle-sliders" onclick="togglePanSliders()" title="Tampilkan Slider Geser">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>
+      </button>
+    </div>
+
+    <!-- Vertical Pan Slider (Optional Toggle, matching HTML reference) -->
+    <div class="ios-slider-vertical hidden" id="vertical-slider-wrap">
+      <span class="slider-arrow">▲</span>
+      <input type="range" id="slider-pan-y" min="-600" max="600" value="0" oninput="onPanSliderChange()" />
+      <span class="slider-arrow">▼</span>
+    </div>
+  </aside>
+
+  <!-- Horizontal Pan Slider (Optional Toggle) -->
+  <div class="ios-slider-horizontal hidden" id="horizontal-slider-wrap">
+    <span class="slider-arrow">◀</span>
+    <input type="range" id="slider-pan-x" min="-600" max="600" value="0" oninput="onPanSliderChange()" />
+    <span class="slider-arrow">▶</span>
+  </div>
+
+  <!-- Toggle Panel Button (Visible when sheet is collapsed) -->
+  <button class="ios-reopen-btn hidden" id="reopen-sheet-btn" onclick="toggleSheet(true)">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+    <span>Buka Panel</span>
+  </button>
+
+  <!-- Main iPhone-style Glass Sheet / Floating Dock -->
+  <aside class="ios-sheet" id="main-sheet">
+    <!-- Sheet Header & Grabber -->
+    <div class="sheet-grabber-row" onclick="toggleSheet()">
+      <div class="sheet-grabber"></div>
+    </div>
+
+    <div class="sheet-header">
+      <div>
+        <h1 class="sheet-title">Topologi &amp; Peta GI</h1>
+        <p class="sheet-subtitle" id="status-banner">Siap menghubungkan atau mengimpor titik lokasi</p>
+      </div>
+      <button class="ios-circle-close" onclick="toggleSheet(false)" title="Sembunyikan Panel">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- iOS Segmented Control Navigation -->
+    <div class="ios-segmented" role="tablist">
+      <button class="seg-btn active" data-tab="topology" onclick="switchTab('topology')">Topologi</button>
+      <button class="seg-btn" data-tab="import" onclick="switchTab('import')">Import Data</button>
+      <button class="seg-btn" data-tab="export" onclick="switchTab('export')">Layer &amp; Ekspor</button>
+    </div>
+
+    <!-- Tab Body Container -->
+    <div class="sheet-body">
+      <!-- ==================== TAB 1: TOPOLOGI ==================== -->
+      <section class="tab-pane active" id="tab-topology">
+        <div class="ios-section-label">Mode Interaksi Peta</div>
+        <div class="tool-grid">
+          <button id="btn-mode-connect" class="ios-tool-btn active" onclick="setDrawMode('connect')">
+            <span class="tool-emoji">🔗</span>
+            <span>Hubungkan Line</span>
+          </button>
+          <button id="btn-mode-connector" class="ios-tool-btn" onclick="setDrawMode('add_connector')">
+            <span class="tool-emoji">🔘</span>
+            <span>Tambah Connector</span>
+          </button>
+          <button id="btn-mode-node" class="ios-tool-btn" onclick="setDrawMode('add_node')">
+            <span class="tool-emoji">🟢</span>
+            <span>Tambah Node GI</span>
+          </button>
+          <button id="btn-mode-gitet" class="ios-tool-btn" onclick="setDrawMode('add_gitet')">
+            <span class="tool-emoji">🟦</span>
+            <span>Tambah GITET</span>
+          </button>
+          <button id="btn-mode-edit" class="ios-tool-btn" onclick="setDrawMode('edit')">
+            <span class="tool-emoji">✏️</span>
+            <span>Edit Status / Trafo</span>
+          </button>
+          <button id="btn-mode-block" class="ios-tool-btn" onclick="setDrawMode('block')">
+            <span class="tool-emoji">🗺️</span>
+            <span>Blok Daerah</span>
+          </button>
+          <button id="btn-mode-delete" class="ios-tool-btn danger span-2" onclick="setDrawMode('delete')">
+            <span class="tool-emoji">🗑️</span>
+            <span>Hapus Elemen (Klik Langsung)</span>
+          </button>
+        </div>
+
+        <!-- Line Type Selector -->
+        <div class="ios-card" id="line-type-card">
+          <div class="ios-row">
+            <span class="row-label">Tipe Garis Transmisi</span>
+            <select id="line-type-select" class="ios-select" onchange="window.currentLineType=this.value">
+              <option value="double">════ Double Utuh (2 Sirkit)</option>
+              <option value="single">─── Single Utuh (1 Sirkit)</option>
+              <option value="double_dashed">== == Double Putus-putus</option>
+              <option value="single_dashed">- - - Single Putus-putus</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Color Picker -->
+        <div class="ios-card" id="color-picker-card">
+          <div class="row-label" style="margin-bottom: 8px;">Warna Node / Garis</div>
+          <div class="color-swatch-row">
+            <button class="swatch-btn active" data-color="red" onclick="setLineColor('red')">
+              <span class="swatch-dot" style="background:#D32F2F"></span>Merah
+            </button>
+            <button class="swatch-btn" data-color="yellow" onclick="setLineColor('yellow')">
+              <span class="swatch-dot" style="background:#FBC02D"></span>Kuning
+            </button>
+            <button class="swatch-btn" data-color="blue" onclick="setLineColor('blue')">
+              <span class="swatch-dot" style="background:#1565C0"></span>Biru
+            </button>
+            <button class="swatch-btn" data-color="grey" onclick="setLineColor('grey')">
+              <span class="swatch-dot" style="background:#757575"></span>Abu
+            </button>
+            <button class="swatch-btn" data-color="green" onclick="setLineColor('green')">
+              <span class="swatch-dot" style="background:#2E7D32"></span>Hijau
+            </button>
+          </div>
+        </div>
+
+        <!-- Selected Regions -->
+        <div class="ios-card">
+          <div class="ios-row" style="margin-bottom: 6px;">
+            <span class="row-label">Wilayah Terblok</span>
+            <button class="text-action-btn" onclick="clearBlockedRegions()">Bersihkan</button>
+          </div>
+          <div id="selected-list" class="chip-container">
+            <span class="empty-hint">Belum ada daerah terpilih</span>
+          </div>
+        </div>
+
+        <!-- Line Undo / Clear -->
+        <div class="ios-btn-pair">
+          <button class="ios-btn secondary" onclick="undoLastLine()">↩️ Undo Line</button>
+          <button class="ios-btn danger-soft" onclick="clearAllLines()">🗑️ Hapus Semua Line</button>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: IMPORT DATA (EXCEL / CSV) ==================== -->
+      <section class="tab-pane" id="tab-import">
+        <div class="ios-section-label">Unggah File Excel atau CSV</div>
+
+        <!-- Dropzone -->
+        <div class="ios-dropzone" id="upload-dropzone" onclick="triggerDataUpload()">
+          <div class="dropzone-icon">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#007AFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <div class="dropzone-title">Pilih atau Tarik File ke Sini</div>
+          <div class="dropzone-desc">Mendukung <b>.xlsx</b>, <b>.xls</b>, dan <b>.csv</b> berisi kolom<br/><i>Nama Tempat</i>, <i>Latitude</i>, &amp; <i>Longitude</i> (atau 2 kolom gabungan)</div>
+          <input type="file" id="data-file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleDataFileSelect(event)" />
+        </div>
+
+        <!-- Import Mode -->
+        <div class="ios-card">
+          <div class="row-label" style="margin-bottom: 8px;">Perlakuan Data Saat Upload</div>
+          <div class="ios-segmented mini">
+            <button class="seg-btn active" id="import-mode-replace" onclick="setImportMode('replace')">Ganti Data Peta</button>
+            <button class="seg-btn" id="import-mode-append" onclick="setImportMode('append')">Tambahkan ke Peta</button>
+          </div>
+        </div>
+
+        <!-- Upload Summary / Last Uploaded Info -->
+        <div class="ios-card" id="upload-summary-card">
+          <div class="ios-row">
+            <span class="row-label">Sumber Data Aktif</span>
+            <span class="ios-badge" id="active-dataset-badge">Referensi Bawaan</span>
+          </div>
+          <p class="card-helper" id="upload-summary-text">Menampilkan data referensi koordinat GI/GITET. Anda dapat mengunggah file Excel/CSV baru kapan saja.</p>
+        </div>
+
+        <!-- Quick Dataset Actions -->
+        <div class="ios-btn-pair">
+          <button class="ios-btn secondary" onclick="downloadTemplateCSV()">📄 Template CSV</button>
+          <button class="ios-btn primary-soft" onclick="loadDefaultReferenceData()">🔄 Data Referensi</button>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: LAYER & EKSPOR ==================== -->
+      <section class="tab-pane" id="tab-export">
+        <div class="ios-section-label">Tampilan Peta &amp; Layer</div>
+        <div class="ios-card">
+          <div class="row-label" style="margin-bottom: 8px;">Gaya Latar Peta</div>
+          <div class="ios-segmented mini">
+            <button class="seg-btn active" id="basemap-btn-clean" onclick="setBasemap('clean')">Putih (Visio)</button>
+            <button class="seg-btn" id="basemap-btn-street" onclick="setBasemap('street')">Peta Jalan</button>
+          </div>
+        </div>
+
+        <div class="ios-card ios-switch-list">
+          <label class="ios-switch-row">
+            <span>Batas Poligon Kabupaten/Kota</span>
+            <input type="checkbox" id="layer-polygons" checked onchange="toggleMapLayer('polygons', this.checked)" />
+            <span class="ios-switch-ui"></span>
+          </label>
+          <label class="ios-switch-row">
+            <span>Tampilkan Nama Kabupaten</span>
+            <input type="checkbox" id="layer-kab-labels" onchange="toggleMapLayer('kabLabels', this.checked)" />
+            <span class="ios-switch-ui"></span>
+          </label>
+          <label class="ios-switch-row">
+            <span>Tampilkan Nama Kota</span>
+            <input type="checkbox" id="layer-kota-labels" onchange="toggleMapLayer('kotaLabels', this.checked)" />
+            <span class="ios-switch-ui"></span>
+          </label>
+          <label class="ios-switch-row">
+            <span>Tampilkan Label Nama GI</span>
+            <input type="checkbox" id="layer-gi-labels" checked onchange="toggleMapLayer('giLabels', this.checked)" />
+            <span class="ios-switch-ui"></span>
+          </label>
+        </div>
+
+        <div class="ios-section-label">Simpan &amp; Backup Topologi</div>
+        <div class="ios-btn-triple">
+          <button class="ios-btn secondary" onclick="saveStateToLocalStorage()">💾 Save</button>
+          <button class="ios-btn secondary" onclick="exportTopologyJSON()">📥 Export JSON</button>
+          <button class="ios-btn secondary" onclick="triggerJSONUpload()">📂 Import JSON</button>
+        </div>
+        <input type="file" id="json-file-input" accept=".json" style="display:none" onchange="importTopologyJSON(event)" />
+
+        <div class="ios-section-label">Ekspor Visio &amp; Gambar HD</div>
+        <div class="ios-card">
+          <div class="ios-row" style="margin-bottom: 8px;">
+            <span class="row-label">Ukuran Simbol &amp; Garis</span>
+            <select id="export-size-preset" class="ios-select">
+              <option value="slim" selected>🎯 Ramping (Visio Pro)</option>
+              <option value="ultra">🔍 Ultra-Compact</option>
+              <option value="standard">📐 Standar</option>
+            </select>
+          </div>
+          <div class="ios-switch-list compact">
+            <label class="ios-switch-row">
+              <span>Sertakan Nama GI</span>
+              <input type="checkbox" id="export-include-labels" checked />
+              <span class="ios-switch-ui"></span>
+            </label>
+            <label class="ios-switch-row">
+              <span>White Halo Outline</span>
+              <input type="checkbox" id="export-white-halo" checked />
+              <span class="ios-switch-ui"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="ios-btn-pair">
+          <button class="ios-btn success" onclick="downloadBlockedSVG()">📐 Download SVG</button>
+          <button class="ios-btn primary" onclick="downloadBlockedPNG()">📸 Download PNG</button>
+        </div>
+
+        <button class="ios-btn danger-outline full-width" style="margin-top:8px;" onclick="resetToDefaultState()">🔄 Reset Cache &amp; Muat Ulang</button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- iOS Modal Backdrop & Dialogs (Add/Edit Node, Column Mapper, Quick Search) -->
+  <div class="ios-modal-backdrop hidden" id="modal-backdrop" onclick="closeAllModals(event)">
+    <!-- Add / Edit Node Modal -->
+    <div class="ios-modal hidden" id="node-modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h2 id="node-modal-title">Tambah Node GI</h2>
+        <button class="ios-circle-close" onclick="closeAllModals()">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="modal-field-label" for="modal-node-name">Nama Tempat / GI</label>
+        <input type="text" id="modal-node-name" class="ios-input" placeholder="Contoh: GI BEKASI atau GITET CIBATU" />
+
+        <div class="modal-grid-2" id="modal-coords-row">
+          <div>
+            <label class="modal-field-label" for="modal-node-lat">Latitude</label>
+            <input type="number" step="any" id="modal-node-lat" class="ios-input" />
+          </div>
+          <div>
+            <label class="modal-field-label" for="modal-node-lon">Longitude</label>
+            <input type="number" step="any" id="modal-node-lon" class="ios-input" />
+          </div>
+        </div>
+
+        <div class="ios-switch-list compact" id="modal-edit-options" style="margin-top: 10px;">
+          <label class="ios-switch-row">
+            <span>Tipe GITET (Kotak 500kV)</span>
+            <input type="checkbox" id="modal-is-gitet" onchange="toggleGitetNyatuRow()" />
+            <span class="ios-switch-ui"></span>
+          </label>
+          <label class="ios-switch-row" id="modal-nyatu-row">
+            <span>GITET &amp; GI Nyatu (Lingkaran Merah)</span>
+            <input type="checkbox" id="modal-has-nyatu" />
+            <span class="ios-switch-ui"></span>
+          </label>
+          <label class="ios-switch-row">
+            <span>Tampilkan Logo Trafo</span>
+            <input type="checkbox" id="modal-has-trafo" />
+            <span class="ios-switch-ui"></span>
+          </label>
+        </div>
+
+        <div style="margin-top: 10px;">
+          <div class="modal-field-label">Warna Node</div>
+          <div class="color-swatch-row" id="modal-color-row">
+            <button class="swatch-btn" data-mcolor="red" onclick="setModalColor('red')"><span class="swatch-dot" style="background:#D32F2F"></span>Merah</button>
+            <button class="swatch-btn" data-mcolor="yellow" onclick="setModalColor('yellow')"><span class="swatch-dot" style="background:#FBC02D"></span>Kuning</button>
+            <button class="swatch-btn" data-mcolor="blue" onclick="setModalColor('blue')"><span class="swatch-dot" style="background:#1565C0"></span>Biru</button>
+            <button class="swatch-btn" data-mcolor="grey" onclick="setModalColor('grey')"><span class="swatch-dot" style="background:#757575"></span>Abu</button>
+            <button class="swatch-btn" data-mcolor="green" onclick="setModalColor('green')"><span class="swatch-dot" style="background:#2E7D32"></span>Hijau</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="ios-btn secondary" onclick="closeAllModals()">Batal</button>
+        <button class="ios-btn primary" id="modal-save-btn" onclick="confirmNodeModal()">Simpan</button>
+      </div>
+    </div>
+
+    <!-- Column Mapping Modal (when uploaded Excel/CSV columns need confirmation) -->
+    <div class="ios-modal hidden" id="mapper-modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Cocokkan Kolom Data</h2>
+        <button class="ios-circle-close" onclick="closeAllModals()">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="card-helper" style="margin-top:0;">Pilih kolom yang sesuai dari file Anda (<span id="mapper-filename"></span>):</p>
+        <label class="modal-field-label">Kolom Nama Tempat / GI</label>
+        <select id="map-col-name" class="ios-select full"></select>
+
+        <label class="modal-field-label" style="margin-top:8px;">Format Koordinat</label>
+        <select id="map-coord-format" class="ios-select full" onchange="toggleMapperCoordMode()">
+          <option value="separate">Terpisah (Latitude &amp; Longitude)</option>
+          <option value="combined">1 Kolom Gabungan ("lat, lon")</option>
+        </select>
+
+        <div id="mapper-separate-cols">
+          <label class="modal-field-label" style="margin-top:8px;">Kolom Latitude</label>
+          <select id="map-col-lat" class="ios-select full"></select>
+          <label class="modal-field-label" style="margin-top:8px;">Kolom Longitude</label>
+          <select id="map-col-lon" class="ios-select full"></select>
+        </div>
+
+        <div id="mapper-combined-col" class="hidden">
+          <label class="modal-field-label" style="margin-top:8px;">Kolom Koordinat</label>
+          <select id="map-col-coord" class="ios-select full"></select>
+        </div>
+
+        <div class="preview-table-wrap" id="mapper-preview"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="ios-btn secondary" onclick="closeAllModals()">Batal</button>
+        <button class="ios-btn primary" onclick="confirmColumnMapping()">Muat ke Peta</button>
+      </div>
+    </div>
+
+    <!-- Quick Search Modal -->
+    <div class="ios-modal hidden" id="search-modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Cari Lokasi / Node</h2>
+        <button class="ios-circle-close" onclick="closeAllModals()">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="text" id="quick-search-input" class="ios-input" placeholder="Ketik nama GI, GITET, atau lokasi..." oninput="renderSearchResults()" />
+        <div class="search-results-list" id="search-results-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Toast Notification -->
+  <div class="ios-toast" id="ios-toast"></div>
+
+  <!-- Libraries -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <!-- Extracted Reference Data (Offline-friendly even on file://) -->
+  <script src="data/kabupaten_jawa.js"></script>
+  <script src="data/default_gi.js"></script>
+
+  <!-- Main Web Application Logic -->
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 from pathlib import Path
 
@@ -7,8 +8,12 @@ import folium
 import geopandas as gpd
 import pandas as pd
 
-# ── Lokasi Project (selalu mengacu ke root project, bukan folder kerja) ──
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# ── Lokasi Project (selalu mengacu ke root project, aman di script maupun notebook) ──
+PROJECT_ROOT = (
+    Path(__file__).resolve().parent.parent
+    if "__file__" in globals()
+    else (Path.cwd() if (Path.cwd() / "data").exists() else Path.cwd().parent)
+)
 DATA_DIR = PROJECT_ROOT / "data"
 OUTPUT_DIR = PROJECT_ROOT / "output"
 
@@ -260,13 +265,17 @@ def create_interactive_map(
     # ── Ekstrak Data GI ───────────────────────────────────────────────
     gi_list = []
     if gdf_gi is not None and not gdf_gi.empty:
-        for _, row in gdf_gi.iterrows():
+        name_col = next(
+            (c for c in ["GI", "Nama", "Nama GI", "Nama Tempat", "Name"] if c in gdf_gi.columns),
+            None,
+        )
+        for idx_row, row in gdf_gi.iterrows():
             try:
                 lat = float(row["Latitude"])
                 lon = float(row["Longitude"])
                 if pd.isna(lat) or pd.isna(lon):
                     continue
-                gi_name = str(row["GI"])
+                gi_name = str(row[name_col]) if name_col and pd.notna(row[name_col]) else f"GI {idx_row + 1}"
                 is_gitet = "GITET" in gi_name.upper()
                 gi_list.append({
                     "name": gi_name,

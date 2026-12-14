@@ -1,167 +1,99 @@
-# PLN UP2B West Java — Interactive GI & GITET Location Map
+# PLN UP2B Jawa Barat — Peta Interaktif Lokasi GI & Web Studio
 
-This project builds an interactive **Folium & Leaflet** map that visualises the locations of **Gardu Induk (GI) / GITET** (substations and 500 kV transmission substations) together with the administrative boundaries of regencies/cities on the **island of Java** (Banten, DKI Jakarta, West Java, and Central Java). The map ships with an interactive transmission-topology editor and high-resolution **SVG** and **PNG** export optimised for **Microsoft Visio**.
-
----
-
-## Map Preview (Notebook Output)
-
-This is the interactive map produced by `mapsubsistem.ipynb` (`output/GI_Map_Interactive.html`):
-
-![PLN GI/GITET Interactive Map Preview](assets/preview_map.png)
+Proyek ini membangun peta interaktif berbasis **Folium & Leaflet** untuk memvisualisasikan lokasi **Gardu Induk (GI) / GITET** beserta batas wilayah administratif kabupaten/kota di **Pulau Jawa** (Banten, DKI Jakarta, Jawa Barat, dan Jawa Tengah). Proyek ini mencakup **Jupyter Notebook** (`mapsubsistem.ipynb`) untuk pembuatan peta dari data GADM & Excel, serta **Aplikasi Web interaktif bergaya iOS/iPhone** di folder `web/` yang mendukung unggah file **Excel / CSV** secara langsung di browser.
 
 ---
 
-## Key Features
+## Visualisasi Peta
 
-- **Multi-province administrative map**: regency/city polygons from GADM 4.1 (`Banten`, `Jakarta Raya`, `Jawa Barat`, `Jawa Tengah`) with a layer control to show/hide the polygons and the region-name labels.
-- **Interactive GI / GITET nodes**: coordinates read from an Excel file, with popups/tooltips and clean name labels.
-- **CRUD & transmission topology tools** (every button is clickable in the browser):
-  - Connect nodes with transmission lines (*Double solid 2-circuit*, *Single solid*, *Double dashed*, *Single dashed*) and pick a colour (*Red, Yel, Blu, Grey, Green*).
-  - Add new GI nodes, GITET nodes, and connectors by clicking on the map.
-  - Edit status/transformer, block/highlight regions, and delete elements (nodes/lines) with a single click.
-  - Automatic *Save State* to the browser (localStorage), plus *Export JSON* / *Import JSON* for topology backups.
-- **Map navigation & controls**: zoom, pan (drag or vertical/horizontal pan sliders), and a scale bar.
-- **Visio-ready export**: **Download SVG** and **Download PNG** buttons directly in the map UI, with a slim preset (*Visio Pro*) and a white-halo outline option.
+### 1. Aplikasi Web Interaktif (`web/index.html` — Gaya UI iPhone / iOS)
+![Visualisasi Web App PLN Map Studio](assets/preview_web.png)
+
+### 2. Output Notebook (`output/GI_Map_Interactive.html`)
+![Visualisasi Peta Interaktif GI/GITET PLN](assets/preview_map.png)
 
 ---
 
-## Project Workflow
+## Fitur Utama
+
+### Aplikasi Web (`web/`)
+- **Antarmuka Bergaya iPhone (iOS Glassmorphism)**: Menggunakan *Dynamic Island* status bar di bagian atas, panel kaca mengambang (*frosted glass sheet*) dengan navigasi *segmented control*, tombol switch iOS, modal dialog modern (tanpa popup `prompt()` bawaan browser), serta pencarian cepat lokasi/node.
+- **Import Excel & CSV Langsung di Browser**:
+  - Mendukung drag-and-drop atau pilih file **`.xlsx`**, **`.xls`**, dan **`.csv`**.
+  - Mendukung format **3 kolom** (`Nama Tempat`, `Latitude`, `Longitude`) maupun **2 kolom** (`Nama Tempat`, `Koordinat` seperti `"-6.37, 107.16"`), lengkap dengan modal pencocokan kolom otomatis jika header berbeda.
+  - Opsi **Ganti Data Peta** atau **Tambahkan ke Peta**, plus unduh **Template CSV**.
+- **Gaya Latar Peta Ganda**: Pilih latar **Putih (Visio)** untuk kerapian diagram atau **Peta Jalan** untuk konteks geografis lengkap.
+- **Editor Topologi Lengkap**: Hubungkan garis transmisi (*Double Utuh 2 Sirkit*, *Single Utuh*, *Double Putus-putus*, *Single Putus-putus*), pilih warna, tambah *Connector*, *Node GI*, *GITET*, edit status *GITET & GI Nyatu* serta *Logo Trafo*, blok wilayah kabupaten/kota, hapus langsung, *Save State*, *Export/Import JSON*, serta **Download SVG (Visio Pro)** dan **Download PNG HD**.
+
+### Notebook & Skrip Python (`mapsubsistem.ipynb` & `src/create_map.py`)
+- Memproses data koordinat Excel (`Nama`, `GI`, `Nama GI`, `Nama Tempat`, `Latitude`, `Longitude`) dan batas administratif **GADM v4.1** (`.gpkg`).
+- Menghasilkan file HTML mandiri `output/GI_Map_Interactive.html` dengan seluruh fitur editor topologi dan ekspor Visio.
+
+---
+
+## Alur Kerja Proyek
 
 ```mermaid
 flowchart LR
-    A["data/*.xlsx (GI coordinates)"] --> C["mapsubsistem.ipynb"]
-    B["data/gadm41_IDN.gpkg (GADM)"] --> C
-    C -->|import| D["src/create_map.py"]
+    A["Data Excel / CSV"] --> B["mapsubsistem.ipynb"]
+    C["Batas Wilayah GADM (.gpkg)"] --> B
+    B --> D["src/create_map.py"]
     D --> E["output/GI_Map_Interactive.html"]
-    E --> F["SVG / PNG export (Visio & reports)"]
+    A --> F["Aplikasi Web (web/index.html)"]
+    E -. Referensi Fitur & Poligon .-> F
+    F --> G["Ekspor SVG / PNG (Visio & Laporan)"]
 ```
-
-> The notebook **no longer stores a copy of the map code**. All map logic lives in `src/create_map.py`
-> and the notebook calls it, so the notebook output and `python src/create_map.py` are always identical
-> and there is no duplicated code that can drift out of sync.
 
 ---
 
-## Directory Structure
+## Struktur Direktori
 
 ```text
 .
-├── .gitignore                  # Ignores .xlsx, .gpkg, Python caches, and temporary files
-├── README.md                   # Project documentation (English)
-├── requirements.txt            # Required Python packages
-├── mapsubsistem.ipynb          # Main notebook (thin, calls src/create_map.py)
+├── .gitignore                  # Mengabaikan file .xlsx, .gpkg, .venv, cache Python
+├── README.md                   # Dokumentasi proyek (Bahasa Indonesia)
+├── requirements.txt            # Daftar pustaka Python
+├── mapsubsistem.ipynb          # Notebook utama untuk memproses data & merender peta
 ├── assets/
-│   └── preview_map.png         # Map preview used in this documentation
-├── data/                       # All input data (not pushed to Git)
-│   ├── Gabungan_Seluruh_SubSistem_Koordinat.xlsx   # GI/GITET coordinate data
-│   └── gadm41_IDN.gpkg         # Indonesian administrative boundaries (GADM v4.1, ~447 MB)
+│   ├── preview_map.png         # Pratinjau output HTML dari notebook
+│   └── preview_web.png         # Pratinjau aplikasi web bergaya iOS
+├── data/                       # Folder data input (tidak di-push ke Git)
+│   ├── *.xlsx                  # Data koordinat GI/GITET
+│   └── gadm41_IDN.gpkg         # Data batas wilayah Indonesia (GADM v4.1)
 ├── output/
-│   └── GI_Map_Interactive.html # Rendered interactive map
-└── src/
-    └── create_map.py           # Core module: data loaders + Folium map + editor UI/JS
+│   └── GI_Map_Interactive.html # Output peta interaktif hasil notebook
+├── src/
+│   └── create_map.py           # Modul utama pembangun peta Folium + Leaflet UI
+└── web/                        # Aplikasi web interaktif bergaya UI iPhone
+    ├── index.html              # Halaman utama aplikasi web
+    ├── styles.css              # Desain iOS Glassmorphism & responsif mobile/desktop
+    ├── app.js                  # Logika peta, upload Excel/CSV, CRUD topologi & ekspor
+    └── data/
+        ├── kabupaten_jawa.js   # Referensi poligon kabupaten/kota Pulau Jawa
+        └── default_gi.js       # Data referensi awal titik GI/GITET
 ```
 
 > [!NOTE]
-> All **`.xlsx`** and **`.gpkg`** files are excluded from Git through `.gitignore` so that internal data
-> is not uploaded and the repository stays below GitHub's file-size limit
-> (`gadm41_IDN.gpkg` is ~447 MB).
+> Semua file **`.xlsx`**, **`.gpkg`**, dan **`.venv/`** dikecualikan dari Git melalui `.gitignore` agar data internal tidak ikut terunggah dan repositori tidak melebihi batas ukuran file GitHub (file `gadm41_IDN.gpkg` berukuran ~447 MB).
 
 ---
 
-## Getting Started
+## Cara Menggunakan
 
-### 1. Install dependencies
+### A. Menjalankan Aplikasi Web (`web/`)
+1. Buka file `web/index.html` langsung di browser (Chrome, Edge, atau Safari), atau jalankan lewat server lokal:
+   ```bash
+   python -m http.server 8000
+   ```
+   lalu buka `http://localhost:8000/web/`.
+2. Buka tab **Import Data** untuk mengunggah file Excel (`.xlsx`/`.xls`) atau `.csv` berisi kolom **Nama Tempat**, **Latitude**, dan **Longitude**.
+3. Gunakan tab **Topologi** untuk menggambar jalur transmisi, menambah/mengedit node, atau memblok kabupaten/kota, lalu ekspor ke **SVG** / **PNG** di tab **Layer & Ekspor**.
 
-Python 3.10+ (tested on Python 3.12). Using a virtual environment is recommended:
-
-```bash
-python -m venv .venv
-.venv\Scripts\activate        # Windows (PowerShell: .venv\Scripts\Activate.ps1)
-pip install -r requirements.txt
-```
-
-With [`uv`](https://docs.astral.sh/uv/): `uv venv .venv` then `uv pip install -r requirements.txt`.
-
-### 2. Prepare the data in `data/`
-
-All input files go in the **`data/`** folder (not in the project root):
-
-1. **GI/GITET coordinate data** — default: `data/Gabungan_Seluruh_SubSistem_Koordinat.xlsx`.
-   Accepted columns (detected automatically, case-insensitive):
-
-   | Required value | Accepted column names |
-   |----------------|-----------------------|
-   | GI name        | `GI`, `Nama`, `Nama GI`, `Gardu Induk`, `Substation` |
-   | Latitude       | `Latitude`, `Lat`, `Lintang`, `Y` |
-   | Longitude      | `Longitude`, `Lon`, `Lng`, `Long`, `Bujur`, `X` |
-
-   Rows with empty or non-numeric coordinates, or duplicates, are skipped automatically.
-
-2. **GADM 4.1 boundary GeoPackage** — `data/gadm41_IDN.gpkg`.
-   Download it from `https://geodata.ucdavis.edu/gadm/gadm4.1/gpkg/gadm41_IDN.gpkg`
-   and save it into the `data/` folder.
-
-### 3. Run the notebook or the script
-
-- **Jupyter Notebook**: open `mapsubsistem.ipynb` and run all cells in order
-  (Restart & Run All). The map is written to `output/GI_Map_Interactive.html` and
-  (by default) also displayed inline in the notebook.
-- **Standalone Python script**:
-
-  ```bash
-  python src/create_map.py
-  ```
-
-  The script can be run from any directory; data paths always resolve against the project folder.
-
-### 4. Open the interactive map
-
-Open `output/GI_Map_Interactive.html` in a modern browser (Chrome, Edge, or Firefox).
-The map needs an internet connection when first opened because the Leaflet library is loaded from a CDN.
-
----
-
-## Map Buttons
-
-> The map UI is labelled in Indonesian; the names below match the buttons you will see.
-
-| Button | Function |
-|--------|----------|
-| 🔗 **Hubungkan Line** (Connect Line) | Click the first node, then the second → a transmission line is drawn using the selected line type and colour |
-| 🔘 **Tambah Connector** (Add Connector) | Click the map to create a branching/junction point |
-| 🟢 **Tambah Node GI** / 🟦 **Tambah GITET** (Add GI / Add GITET) | Click the map (or a polygon) to add a new node, then enter its name |
-| ✏️ **Edit Status / Trafo** (Edit Status / Transformer) | Click a node to toggle *GI Nyatu*, the transformer symbol, colour, or rename the node |
-| 🗺️ **Blok Daerah** (Block Region) | Click a regency/city polygon to block/select it (used by the export) |
-| 🗑️ **Hapus (Klik Langsung)** (Delete, instant) | Click a node or line to delete it immediately |
-| ↺ **Undo Line** / **Hapus Semua** (Remove All) | Remove the last line / remove every transmission line |
-| 💾 **Save State** | Save the topology to the browser (also auto-saved on every change) |
-| 📥 **Export JSON** / 📂 **Import JSON** | Back up / restore the topology design |
-| 🔄 **Reset Excel** | Clear the browser cache and reload the data from Excel |
-| 📥 **Download SVG** / 📸 **Download PNG** | Download the map (clean SVG for Visio, high-resolution PNG) |
-| ⬆️/⬇️⬅️/➡️ **Sliders** | Pan the map vertically (right) and horizontally (bottom) |
-
----
-
-## Troubleshooting
-
-> Runtime error messages are in Indonesian; the strings below are the exact text you will see.
-
-| Symptom | Cause & fix |
-|---------|-------------|
-| `FileNotFoundError: File '...xlsx' tidak ditemukan` | The data file is not in `data/`. The notebook prints every folder it checked; put the file there using the name set in the configuration cell (`EXCEL_FILE`). |
-| `ValueError: Kolom nama GI tidak ditemukan` | The Excel header differs. Add your column names to `NAME_COLUMNS` / `LAT_COLUMNS` / `LON_COLUMNS` in `src/create_map.py`, or rename the headers to `GI`, `Latitude`, `Longitude`. |
-| `RuntimeError: File ... CORRUPT` | The GeoPackage is corrupt. Delete `data/gadm41_IDN.gpkg` and download it again from the GADM link above. |
-| Buttons in the HTML do nothing | Make sure the file is opened directly in a browser (not in an editor preview that blocks JavaScript). The latest rendered file has been verified — every button works. If the map itself is blank, check your internet connection: Leaflet is loaded from a CDN. |
-| Map loads but old buttons do not work | Use a freshly rendered `output/GI_Map_Interactive.html` (from the notebook or the CLI), not an older copy. |
-
----
-
-## Technical Notes
-
-- The notebook uses `find_project_root()`: it searches for `src/create_map.py` from the current folder
-  upwards, so it keeps working even if the kernel is started from another directory.
-- `src/create_map.py` exposes reusable helpers:
-  `resolve_data_path`, `load_gi_dataframe`, `load_gi_geodataframe`, `load_regencies`,
-  `create_interactive_map`, and `render_map` (full pipeline: load data → render → save HTML).
-- The output HTML is ~17 MB because it embeds the full-resolution GADM boundary GeoJSON.
+### B. Menjalankan Notebook (`mapsubsistem.ipynb`)
+1. Instal dependensi Python:
+   ```bash
+   pip install -r requirements.txt
+   ```
+2. Letakkan file Excel di folder `data/` dan unduh `gadm41_IDN.gpkg` ke `data/gadm41_IDN.gpkg` dari:
+   `https://geodata.ucdavis.edu/gadm/gadm4.1/gpkg/gadm41_IDN.gpkg`
+3. Buka dan jalankan seluruh *cell* di `mapsubsistem.ipynb` (atau jalankan `python src/create_map.py`) untuk menghasilkan `output/GI_Map_Interactive.html`.
