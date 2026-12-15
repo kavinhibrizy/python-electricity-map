@@ -321,7 +321,8 @@
     }
     const inner = nodeData.has_trafo ? getTrafoSVG(5, 6) : "";
     const sz = nodeData.has_trafo ? 10.5 : 7.5;
-    const html = `<div style="width:${sz}px;height:${sz}px;background:${colorHex};border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.9);display:flex;align-items:center;justify-content:center;cursor:move;">${inner}</div>`;
+    const borderCol = nodeData.color === "yellow" ? "rgba(0,0,0,0.35)" : "rgba(255,255,255,0.9)";
+    const html = `<div style="width:${sz}px;height:${sz}px;background:${colorHex};border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,0.35);border:1px solid ${borderCol};display:flex;align-items:center;justify-content:center;cursor:move;">${inner}</div>`;
     return L.divIcon({
       className: "interactive-node-icon",
       html,
@@ -330,7 +331,7 @@
     });
   }
 
-  function createLeafletNode(lat, lon, name, isGitet, colorName, isConnector, hasTrafo, hasGiNyatu, customId) {
+  function createLeafletNode(lat, lon, name, isGitet, colorName, isConnector, hasTrafo, hasGiNyatu, customId, categoryLabel) {
     const fLat = parseFloat(lat);
     const fLon = parseFloat(lon);
     if (isNaN(fLat) || isNaN(fLon) || !map) return null;
@@ -338,13 +339,14 @@
     const nodeObj = {
       id: customId || "node_" + Date.now() + "_" + Math.floor(Math.random() * 10000),
       name: name || "",
+      category: categoryLabel || "",
       lat: fLat,
       lon: fLon,
       is_gitet: !!isGitet,
       is_connector: !!isConnector,
       has_gi_nyatu: !!hasGiNyatu,
       has_trafo: !!hasTrafo,
-      color: colorName || "red",
+      color: colorName || (isGitet ? "blue" : "red"),
       marker: null,
       labelMarker: null,
     };
@@ -356,7 +358,8 @@
 
     const cleanName = getCleanName(nodeObj.name);
     if (!nodeObj.is_connector) {
-      marker.bindTooltip(`<b>⚡ ${escapeHtml(cleanName)}</b><br><span style="font-size:10px;color:#666">${fLat.toFixed(4)}, ${fLon.toFixed(4)}</span>`);
+      const catBadge = nodeObj.category ? ` <span style="font-size:10px;color:#007AFF">(${escapeHtml(nodeObj.category)})</span>` : "";
+      marker.bindTooltip(`<b>⚡ ${escapeHtml(cleanName)}</b>${catBadge}<br><span style="font-size:10px;color:#666">${fLat.toFixed(4)}, ${fLon.toFixed(4)}</span>`);
     } else {
       marker.bindTooltip("🔘 Connector (Cabang)");
     }
@@ -408,7 +411,8 @@
     node.marker.setIcon(buildNodeDivIcon(node));
     const cleanName = getCleanName(node.name);
     if (!node.is_connector) {
-      node.marker.setTooltipContent(`<b>⚡ ${escapeHtml(cleanName)}</b><br><span style="font-size:10px;color:#666">${node.lat.toFixed(4)}, ${node.lon.toFixed(4)}</span>`);
+      const catBadge = node.category ? ` <span style="font-size:10px;color:#007AFF">(${escapeHtml(node.category)})</span>` : "";
+      node.marker.setTooltipContent(`<b>⚡ ${escapeHtml(cleanName)}</b>${catBadge}<br><span style="font-size:10px;color:#666">${node.lat.toFixed(4)}, ${node.lon.toFixed(4)}</span>`);
     }
     if (node.labelMarker) {
       map.removeLayer(node.labelMarker);
@@ -841,10 +845,54 @@
     };
 
     const nameCol = findMatch(["nama tempat", "nama gi", "nama", "gi", "tempat", "lokasi", "name", "place"]);
+    const catCol = findMatch(["kategori", "category", "tipe", "type", "jenis gi", "jenis gardu", "jenis", "klasifikasi"]);
+    const voltCol = findMatch(["tegangan", "voltage", "kv", "level tegangan", "level"]);
     const latCol = findMatch(["latitude", "lat", "lintang"]);
     const lonCol = findMatch(["longitude", "lon", "lng", "long", "bujur"]);
     const coordCol = findMatch(["koordinat", "coordinate", "coords", "latlon", "lat,lon", "titik"]);
-    return { nameCol, latCol, lonCol, coordCol };
+    return { nameCol, catCol, voltCol, latCol, lonCol, coordCol };
+  }
+
+  // Klasifikasi otomatis ikon berdasarkan Kategori / Tegangan / Nama:
+  // - GITET (misal GITET 150kV / GITET 500kV) -> Kotak Biru (is_gitet: true, color: "blue")
+  // - GI 70kV -> Lingkaran Kuning (is_gitet: false, color: "yellow")
+  // - GI 150kV (atau default GI) -> Lingkaran Merah (is_gitet: false, color: "red")
+  function classifySubstation(name, categoryRaw, voltageRaw) {
+    const catStr = String(categoryRaw || "").trim();
+    const voltStr = String(voltageRaw || "").trim();
+    const metaStr = (catStr + " " + voltStr).trim();
+    const metaUpper = metaStr.toUpperCase();
+    const nameUpper = String(name || "").toUpperCase();
+
+    const isGitet = metaUpper ? metaUpper.includes("GITET") : nameUpper.includes("GITET");
+    if (isGitet) {
+      let label = catStr || "GITET";
+      if (voltStr && !label.toUpperCase().includes(voltStr.toUpperCase())) {
+        label = `${label} ${voltStr}`.trim();
+      } else if (!catStr && /150\s*KV/i.test(nameUpper)) {
+        label = "GITET 150kV";
+      } else if (!catStr && /500\s*KV/i.test(nameUpper)) {
+        label = "GITET 500kV";
+      }
+      return { is_gitet: true, color: "blue", category: label };
+    }
+
+    const is70kV = metaUpper
+      ? /(^|[^0-9])70(\s*KV)?([^0-9]|$)/i.test(metaUpper)
+      : /(^|[^0-9])70\s*KV([^0-9]|$)/i.test(nameUpper);
+    if (is70kV) {
+      return {
+        is_gitet: false,
+        color: "yellow",
+        category: catStr ? (voltStr && !catStr.includes("70") ? `${catStr} 70kV` : catStr) : "GI 70kV",
+      };
+    }
+
+    return {
+      is_gitet: false,
+      color: "red",
+      category: catStr ? (voltStr && !catStr.toUpperCase().includes(voltStr.toUpperCase()) ? `${catStr} ${voltStr}`.trim() : catStr) : "GI 150kV",
+    };
   }
 
   function parseCoordNumber(val) {
@@ -875,6 +923,8 @@
       const items = rows
         .map((r) => ({
           name: String(r[det.nameCol] || "").trim(),
+          categoryRaw: det.catCol ? String(r[det.catCol] || "").trim() : "",
+          voltageRaw: det.voltCol ? String(r[det.voltCol] || "").trim() : "",
           lat: parseCoordNumber(r[det.latCol]),
           lon: parseCoordNumber(r[det.lonCol]),
         }))
@@ -883,11 +933,17 @@
       return;
     }
 
-    if (det.nameCol && det.coordCol && headers.length <= 3) {
+    if (det.nameCol && det.coordCol && headers.length <= 4) {
       const items = rows
         .map((r) => {
           const [lat, lon] = parseCombinedCoord(r[det.coordCol]);
-          return { name: String(r[det.nameCol] || "").trim(), lat, lon };
+          return {
+            name: String(r[det.nameCol] || "").trim(),
+            categoryRaw: det.catCol ? String(r[det.catCol] || "").trim() : "",
+            voltageRaw: det.voltCol ? String(r[det.voltCol] || "").trim() : "",
+            lat,
+            lon,
+          };
         })
         .filter((x) => x.name && !isNaN(x.lat) && !isNaN(x.lon));
       applyImportedItems(items, filename);
@@ -903,19 +959,23 @@
     pendingUploadFilename = filename;
     document.getElementById("mapper-filename").textContent = filename;
 
-    const fillSelect = (id, selected) => {
+    const fillSelect = (id, selected, allowNone = false) => {
       const sel = document.getElementById(id);
-      sel.innerHTML = headers
-        .map((h) => `<option value="${escapeHtml(h)}" ${h === selected ? "selected" : ""}>${escapeHtml(h)}</option>`)
-        .join("");
+      const noneOpt = allowNone ? `<option value="" ${!selected ? "selected" : ""}>-- Deteksi Otomatis dari Nama --</option>` : "";
+      sel.innerHTML =
+        noneOpt +
+        headers
+          .map((h) => `<option value="${escapeHtml(h)}" ${h === selected ? "selected" : ""}>${escapeHtml(h)}</option>`)
+          .join("");
     };
 
     fillSelect("map-col-name", det.nameCol || headers[0]);
+    fillSelect("map-col-category", det.catCol || "", true);
     fillSelect("map-col-lat", det.latCol || headers[1] || headers[0]);
     fillSelect("map-col-lon", det.lonCol || headers[2] || headers[1] || headers[0]);
     fillSelect("map-col-coord", det.coordCol || headers[1] || headers[0]);
 
-    const fmt = headers.length === 2 ? "combined" : "separate";
+    const fmt = !det.latCol && (det.coordCol || headers.length === 2) ? "combined" : "separate";
     document.getElementById("map-coord-format").value = fmt;
     toggleMapperCoordMode();
 
@@ -939,6 +999,7 @@
   window.confirmColumnMapping = function () {
     if (!pendingUploadRows) return;
     const nameCol = document.getElementById("map-col-name").value;
+    const catCol = document.getElementById("map-col-category").value;
     const fmt = document.getElementById("map-coord-format").value;
     let items = [];
 
@@ -947,7 +1008,13 @@
       items = pendingUploadRows
         .map((r) => {
           const [lat, lon] = parseCombinedCoord(r[coordCol]);
-          return { name: String(r[nameCol] || "").trim(), lat, lon };
+          return {
+            name: String(r[nameCol] || "").trim(),
+            categoryRaw: catCol ? String(r[catCol] || "").trim() : "",
+            voltageRaw: "",
+            lat,
+            lon,
+          };
         })
         .filter((x) => x.name && !isNaN(x.lat) && !isNaN(x.lon));
     } else {
@@ -956,6 +1023,8 @@
       items = pendingUploadRows
         .map((r) => ({
           name: String(r[nameCol] || "").trim(),
+          categoryRaw: catCol ? String(r[catCol] || "").trim() : "",
+          voltageRaw: "",
           lat: parseCoordNumber(r[latCol]),
           lon: parseCoordNumber(r[lonCol]),
         }))
@@ -977,26 +1046,34 @@
       clearNodesAndLines();
     }
 
+    let countGitet = 0;
+    let countGiRed = 0;
+    let countGiYellow = 0;
+
     items.forEach((it) => {
-      const isGitet = it.name.toUpperCase().includes("GITET");
-      createLeafletNode(it.lat, it.lon, it.name, isGitet, "red", false, false, false);
+      const cls = classifySubstation(it.name, it.categoryRaw, it.voltageRaw);
+      if (cls.is_gitet) countGitet++;
+      else if (cls.color === "yellow") countGiYellow++;
+      else countGiRed++;
+
+      createLeafletNode(it.lat, it.lon, it.name, cls.is_gitet, cls.color, false, false, false, null, cls.category);
     });
 
     window.autoSaveState();
     fitAllNodes();
     document.getElementById("active-dataset-badge").textContent = sourceLabel;
     document.getElementById("upload-summary-text").textContent =
-      `Berhasil memuat ${items.length} titik lokasi dari "${sourceLabel}". Total aktif: ${window.allNodes.length} node.`;
+      `Dimuat ${items.length} titik dari "${sourceLabel}" (${countGitet} GITET Biru, ${countGiRed} GI 150kV Merah, ${countGiYellow} GI 70kV Kuning). Total aktif: ${window.allNodes.length} node.`;
     updateStatusUI(`Dimuat ${items.length} titik dari ${sourceLabel}`);
-    showToast(`✅ ${items.length} titik berhasil dimuat!`);
+    showToast(`✅ ${items.length} titik (${countGitet} GITET, ${countGiRed} GI 150kV, ${countGiYellow} GI 70kV)`);
   }
 
   window.downloadTemplateCSV = function () {
     const csv = [
-      "Nama Tempat,Latitude,Longitude",
-      "GI BEKASI,-6.2383,106.9756",
-      "GITET CIBATU,-6.3769,107.1607",
-      "GI BANDUNG SELATAN,-6.9605,107.6186",
+      "Nama Tempat,Kategori,Latitude,Longitude",
+      "GI BEKASI,GI 150kV,-6.2383,106.9756",
+      "GI PLERED,GI 70kV,-6.6345,107.3812",
+      "GITET CIBATU,GITET 150kV,-6.3769,107.1607",
     ].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -1044,6 +1121,7 @@
       nodes: window.allNodes.map((n) => ({
         id: n.id,
         name: n.name,
+        category: n.category || "",
         lat: n.lat,
         lon: n.lon,
         is_gitet: n.is_gitet,
@@ -1091,7 +1169,8 @@
         nData.is_connector,
         nData.has_trafo,
         nData.has_gi_nyatu,
-        nData.id
+        nData.id,
+        nData.category
       );
       if (nodeObj) idMap[nodeObj.id] = nodeObj;
     });

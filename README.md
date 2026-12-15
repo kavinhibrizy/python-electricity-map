@@ -20,7 +20,8 @@ This project builds an interactive **Folium & Leaflet** map to visualize **Subst
 - **iPhone-Style Interface (iOS Glassmorphism)**: Features a top *Dynamic Island* status bar, floating frosted-glass control sheet with *segmented control* tabs, iOS toggle switches, modern modal dialogs (no native browser `prompt()` popups), and quick node/location search.
 - **Direct In-Browser Excel & CSV Import**:
   - Supports drag-and-drop or file selection for **`.xlsx`**, **`.xls`**, and **`.csv`** files.
-  - Supports both **3-column** format (`Nama Tempat` / Place Name, `Latitude`, `Longitude`) and **2-column** format (`Nama Tempat` + combined `Koordinat` such as `"-6.37, 107.16"`), with an automatic/interactive column-mapping modal if headers differ.
+  - Supports **3/4-column** formats (`Nama Tempat`, `Kategori`, `Latitude`, `Longitude`) as well as **2-column** format (`Nama Tempat` + combined `Koordinat` such as `"-6.37, 107.16"`), with an automatic/interactive column-mapping modal if headers differ.
+  - **Automatic Category Icon Rendering**: Automatically detects `GITET 150kV` / `GITET 500kV` (blue square), `GI 150kV` (red circle), and `GI 70kV` (yellow circle) from the `Kategori` / voltage / name column upon upload.
   - Choose between **Replace Map Data** or **Append to Map**, plus a one-click **Template CSV** download.
 - **Dual Basemap Style**: Switch between **Clean White (Visio)** for diagram clarity and **Street Map** for full geographic context.
 - **Full Topology Editor**: Connect transmission lines (*Double Solid 2-Circuit*, *Single Solid*, *Double Dashed*, *Single Dashed*), pick colors, add *Connectors*, *GI Nodes*, and *GITET* nodes, edit *Combined GITET & GI* and *Transformer (Trafo)* status, block/select regencies & cities, instant delete, *Save State*, *Export/Import JSON*, and **Download SVG (Visio Pro)** & **Download HD PNG**.

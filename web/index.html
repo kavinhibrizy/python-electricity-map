@@ -198,8 +198,18 @@
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#007AFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           </div>
           <div class="dropzone-title">Pilih atau Tarik File ke Sini</div>
-          <div class="dropzone-desc">Mendukung <b>.xlsx</b>, <b>.xls</b>, dan <b>.csv</b> berisi kolom<br/><i>Nama Tempat</i>, <i>Latitude</i>, &amp; <i>Longitude</i> (atau 2 kolom gabungan)</div>
+          <div class="dropzone-desc">Mendukung <b>.xlsx</b>, <b>.xls</b>, dan <b>.csv</b> berisi kolom<br/><i>Nama Tempat</i>, <i>Kategori</i> (GI 150kV / GI 70kV / GITET 150kV), <i>Latitude</i>, &amp; <i>Longitude</i></div>
           <input type="file" id="data-file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleDataFileSelect(event)" />
+        </div>
+
+        <!-- Auto Icon Legend -->
+        <div class="ios-card">
+          <div class="row-label" style="margin-bottom: 7px;">Deteksi Ikon Otomatis dari Kategori</div>
+          <div class="legend-pill-row">
+            <span class="legend-pill"><span class="legend-shape square-blue"></span>GITET 150kV / 500kV</span>
+            <span class="legend-pill"><span class="legend-shape circle-red"></span>GI 150kV</span>
+            <span class="legend-pill"><span class="legend-shape circle-yellow"></span>GI 70kV</span>
+          </div>
         </div>
 
         <!-- Import Mode -->
@@ -371,6 +381,9 @@
         <p class="card-helper" style="margin-top:0;">Pilih kolom yang sesuai dari file Anda (<span id="mapper-filename"></span>):</p>
         <label class="modal-field-label">Kolom Nama Tempat / GI</label>
         <select id="map-col-name" class="ios-select full"></select>
+
+        <label class="modal-field-label" style="margin-top:8px;">Kolom Kategori (GI 150kV / GI 70kV / GITET 150kV)</label>
+        <select id="map-col-category" class="ios-select full"></select>
 
         <label class="modal-field-label" style="margin-top:8px;">Format Koordinat</label>
         <select id="map-coord-format" class="ios-select full" onchange="toggleMapperCoordMode()">
